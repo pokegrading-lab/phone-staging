@@ -1,0 +1,145 @@
+{
+  "build": "M1.5g",
+  "files": [
+    {
+      "path": "adapter.js",
+      "bytes": 10414,
+      "sha256": "b04eeaa1b41c68830ed8c0a59823592a4b75cfb555b649c6ad4aa1e2ff6f7229"
+    },
+    {
+      "path": "added-finding.js",
+      "bytes": 3960,
+      "sha256": "70d0e189a2f691083f188c5db5d6c7f70a1fe0c731527769ff45e9528489a4fe"
+    },
+    {
+      "path": "auto-quality.js",
+      "bytes": 3505,
+      "sha256": "c9af839390c1432e9059e3d40b50ebf2475abb83139523bf439043bf0c54888c"
+    },
+    {
+      "path": "capture-ui.js",
+      "bytes": 14181,
+      "sha256": "7e9ec8579cacbf10ff8e0ac4115785108e862a86da55aa24ee6998fc07d0e393"
+    },
+    {
+      "path": "capture.html",
+      "bytes": 8595,
+      "sha256": "eec796d4ae190608bbc87c422c733f7c04ec9774085102c2c49b834c3400fc1c"
+    },
+    {
+      "path": "capture.js",
+      "bytes": 5582,
+      "sha256": "e5287a7419ce19489f6181d7f5dfe6333611381b4015e5f0a8dd621de3ee952e"
+    },
+    {
+      "path": "child-checkpoint.js",
+      "bytes": 2894,
+      "sha256": "a48ec35b159be0f64683f0d980ea58b3bde0983bfbb4dd66272cf434ae50ca70"
+    },
+    {
+      "path": "core.js",
+      "bytes": 11736,
+      "sha256": "bddf64c2c64fd80dbc447d3168df1830121369c70823abcacb69ae0ac6d81fdb"
+    },
+    {
+      "path": "drive.js",
+      "bytes": 4876,
+      "sha256": "e9f15602af19cbe5cc26618dfc274d926431edf45eb42ea767b4fede8ff72eaa"
+    },
+    {
+      "path": "index.html",
+      "bytes": 7938,
+      "sha256": "34f447461c7e7b65ca3c767c582588710701e5d89963b332f370c93804444fd4"
+    },
+    {
+      "path": "integration.js",
+      "bytes": 6387,
+      "sha256": "4c07cd02fa9ae164e309dd2a75b42b1bbe82bfcfe9d140dc3cfc90f495969741"
+    },
+    {
+      "path": "journal.js",
+      "bytes": 6574,
+      "sha256": "a7ebb3e3663792af6003c36e404046fa4e46cb2263dcb722db34ae8af81f6b2f"
+    },
+    {
+      "path": "lineage.js",
+      "bytes": 9482,
+      "sha256": "a74418d386eebe787c0178e4b0eb8ec5063de936ac11dcc248ab31eb0c8bd73c"
+    },
+    {
+      "path": "quality.js",
+      "bytes": 2012,
+      "sha256": "0c8c1743596a96d5cfbc600aa1769392771849d8ec3915ba253563525b8f7a0b"
+    },
+    {
+      "path": "recapture-ui.js",
+      "bytes": 9516,
+      "sha256": "e34c4e59da08e37220667f2a0b6a90195bda427811e69427f8620934c77beda1"
+    },
+    {
+      "path": "recapture.js",
+      "bytes": 10617,
+      "sha256": "e8fae7f4e6cc69359eaf6d2d124e08034495b246fbf37328b3300709d114298e"
+    },
+    {
+      "path": "region-quality.js",
+      "bytes": 3591,
+      "sha256": "1ae105c62b48cec1fc00c63b0b80c5151887f7c34f319cd0a341184b6469fb6b"
+    },
+    {
+      "path": "resolver.js",
+      "bytes": 3629,
+      "sha256": "8264f33f6cfa6e02118da600ee6b572602e9f704602b3c27d1274d46358728b5"
+    },
+    {
+      "path": "review-draft.js",
+      "bytes": 4074,
+      "sha256": "ce2b32db666a396b2c02216309a9647787abf4aa3091ae082144b789a79ffd5e"
+    },
+    {
+      "path": "review.js",
+      "bytes": 3704,
+      "sha256": "b8d263e8a4ed74c48b8d64211a4b3abc5209350855eec2a239122ad2425a0aeb"
+    },
+    {
+      "path": "still-draft.js",
+      "bytes": 4390,
+      "sha256": "503a528430f8749f29e72b672705a30354700b5c65cde92f0767690fdd3b1096"
+    },
+    {
+      "path": "supplementary-exchange-ui.js",
+      "bytes": 3151,
+      "sha256": "fdd2f0dabd203b61e72b384a38b1dad52b52c5efcaf96c831f176a87a4ac92af"
+    },
+    {
+      "path": "supplementary-exchange.js",
+      "bytes": 7745,
+      "sha256": "34b9b268a4371440135b3547aafd18baa9e659e041357432b069accc229e5b49"
+    },
+    {
+      "path": "ui.js",
+      "bytes": 26685,
+      "sha256": "b94e5861703c451efb462f048546191681a8fc5b7a3c54c8b80a591e89472e2e"
+    },
+    {
+      "path": "video-draft.js",
+      "bytes": 3336,
+      "sha256": "6d5ef2ddacead4119596f4637a406342201f74cb630c6b29c1e5af1e8cc7ffbe"
+    },
+    {
+      "path": "video-finding-ui.js",
+      "bytes": 6481,
+      "sha256": "6ee8c0f4ac1456258d9ba13f3544f315b34117d17c770af13bf6f88fcf1a7bdb"
+    },
+    {
+      "path": "video-finding.js",
+      "bytes": 8036,
+      "sha256": "11cfaf1f07c2b1b1a66d2ba09509cc2da82ebce8848d814e74da0a8520f4afeb"
+    },
+    {
+      "path": "workspace.js",
+      "bytes": 6232,
+      "sha256": "ff17a0f1b98279c645acd5fea27ad89533a07a0f7c69916ddcb3d342aab58987"
+    }
+  ]
+}

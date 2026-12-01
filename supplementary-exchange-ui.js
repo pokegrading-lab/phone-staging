@@ -1,0 +1,15 @@
+/* Explicit file exchange; all state local to this panel, no upload or owner authority. */
+'use strict';
+(function(g){
+function mount(root,p,{run,download,message,readParent}){
+ const d=document.createElement('details');d.className='supplementaryExchange';root.append(d);const el=(tag,t,parent=d)=>{const x=document.createElement(tag);if(t!==null)x.textContent=t;parent.append(x);return x};const file=(label,multiple,accept)=>{const l=el('label',label),i=el('input',null,l);i.type='file';i.multiple=multiple;i.accept=accept;return i};const btn=(t,fn)=>{const b=el('button',t);b.onclick=()=>run(fn);return b};const opts={readParent};let current=null;
+ el('summary','Supplementary exchange · research');el('p','Select saved child ZIP snapshots from one session, plus optional child-video proposal JSONs. Include every snapshot cited by a proposal. Exact original bytes are checked; parent reference must be accessible. Export privately before leaving. This stages evidence only, not owner acceptance.');
+ const snapshots=file('Child session ZIP snapshots',true,'.zip,application/zip'),proposals=file('Child video proposal JSON files',true,'.json,application/json'),status=el('p','No staged exchange.');
+ function display(){status.textContent=`${current.manifest.snapshots.length} snapshot(s), ${current.manifest.proposals.length} proposal(s) · verified for staging only`;}
+ btn('Build supplementary exchange',async()=>{const next=await PGSupplementaryExchange.assemble(p,[...snapshots.files],[...proposals.files],opts);if(current)await PGSupplementaryExchange.successor(p,current,next,opts);current=next;display();message('Supplementary exchange staged; owner report unchanged.');});
+ btn('Download supplementary exchange ZIP',async()=>{if(!current)throw Error('Stage or reopen an exchange first');const z=await PGSupplementaryExchange.exportBundle(p,current,opts);download(z,'PokeGrading_supplementary_exchange_'+current.manifestSha256.slice(0,12)+'.zip');message('Exchange export requested; no owner decision.');});
+ const reopen=file('Reopen supplementary exchange ZIP',false,'.zip,application/zip');btn('Verify saved supplementary exchange',async()=>{if(!reopen.files[0])throw Error('Select exchange ZIP');const next=await PGSupplementaryExchange.restore(p,reopen.files[0],opts);if(current)await PGSupplementaryExchange.successor(p,current,next,opts);current=next;display();message('Supplementary exchange verified; no owner acceptance.');});
+ btn('Download staging verification receipt',async()=>{if(!current)throw Error('Stage or reopen an exchange first');const r=await PGSupplementaryExchange.stagingReceipt(p,current,opts);download(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}),'PokeGrading_staging_receipt_'+current.manifestSha256.slice(0,12)+'.json');message('Verification receipt exported; not an owner-issued receipt.');});
+ btn('Clear staged exchange from memory',()=>{if(confirm('Clear staged exchange? Keep the private exported ZIP first.')){current=null;snapshots.value=proposals.value=reopen.value='';status.textContent='No staged exchange.';}});
+}
+g.PGSupplementaryExchangeUI=Object.freeze({mount});})(globalThis);

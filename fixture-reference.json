@@ -1,0 +1,24 @@
+{
+  "format": "pokegrading.acceptance-fixture.v1",
+  "sha256": "1dd41fb864c263f97822320c167b5b2fb6e6b05fcbcb013341b489c1cff4011e",
+  "bytes": 111829,
+  "projectId": "7b62dbf9-d1c4-496b-a3a6-7a0bf2d4bfa2",
+  "projectSha256": "b7654696dcc425636b8ade44cc018a4f09475d5e3b1e9931f557145f2a509d99",
+  "payloads": [
+    {
+      "name": "front.jpg",
+      "bytes": 12405,
+      "sha256": "aa7d71ce0328c83966401b1164ee09f2ddeba4f151aa5338fe56cb0a4d6f6304"
+    },
+    {
+      "name": "back.jpg",
+      "bytes": 12288,
+      "sha256": "cc14504e3d528cc08ebc5242facf7035f9c271b54ea05270ba552aec1e4018e7"
+    },
+    {
+      "name": "motion.mp4",
+      "bytes": 83292,
+      "sha256": "131478958f562e282d0d9aafffe93edb1f45f69f13de5fef73a8c4319dd16d81"
+    }
+  ]
+}
