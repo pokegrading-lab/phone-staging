@@ -1,5 +1,5 @@
 {
-  "build": "M1.5i.4",
+  "build": "M1.5j.3",
   "files": [
     {
       "path": "adapter.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 8112,
-      "sha256": "967527498c9144803a96c4e85504da1ae520dd7b7e0d75ca4c50ef8bb6fe8c51"
+      "bytes": 8185,
+      "sha256": "a90effc62d54ee16e3c7dfb2fdbd77e9fa647bc9d0ab8205ea7c73fd8d70109e"
     },
     {
       "path": "integration.js",
@@ -68,8 +68,8 @@
     },
     {
       "path": "owner-preview-ui.js",
-      "bytes": 4481,
-      "sha256": "8a860ae757629cefbe9dfd69a2e5da6e11540f7118d1813d86c44c4c1b379421"
+      "bytes": 4714,
+      "sha256": "bf217ea166fe1c59e0f3f31b617caa54dba2bbd75e32a85661727692200c434d"
     },
     {
       "path": "owner-r4.js",
@@ -78,8 +78,13 @@
     },
     {
       "path": "owner-readonly.js",
-      "bytes": 1337,
-      "sha256": "ff3223d9955d9e8c88082bd20f4541d16316b11342caaf630f38a426556bdb1b"
+      "bytes": 2765,
+      "sha256": "37c380e891d7c4c0c44930203c3de7eae5c756115ff5f975189eafa30efcdf87"
+    },
+    {
+      "path": "owner-review-ui.js",
+      "bytes": 8988,
+      "sha256": "dbe45d552177734fc9b38d6aa87a8686f699b1337c47ab2733bf1b613bea53dc"
     },
     {
       "path": "quality.js",
