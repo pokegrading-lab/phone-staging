@@ -1,5 +1,5 @@
 {
-  "build": "M1.5j.3",
+  "build": "M1.5l.3",
   "files": [
     {
       "path": "adapter.js",
@@ -48,8 +48,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 8185,
-      "sha256": "a90effc62d54ee16e3c7dfb2fdbd77e9fa647bc9d0ab8205ea7c73fd8d70109e"
+      "bytes": 8419,
+      "sha256": "87f96e7eb5ff22b5b5a4d47f63e76f814d69362b68af7fe742c7c45d8a54b7e0"
     },
     {
       "path": "integration.js",
@@ -67,9 +67,14 @@
       "sha256": "a74418d386eebe787c0178e4b0eb8ec5063de936ac11dcc248ab31eb0c8bd73c"
     },
     {
+      "path": "owner-device-draft.js",
+      "bytes": 4122,
+      "sha256": "78c8bd035267f1ddf29b3fe0a94f6072b1a1d9c9a724811c1ceb6486c9b32f03"
+    },
+    {
       "path": "owner-preview-ui.js",
-      "bytes": 4714,
-      "sha256": "bf217ea166fe1c59e0f3f31b617caa54dba2bbd75e32a85661727692200c434d"
+      "bytes": 5283,
+      "sha256": "bee3ca4ec494aac94cc8af935f8f50d16e2775465c0c88096bd3cce3e5c556df"
     },
     {
       "path": "owner-r4.js",
@@ -78,8 +83,13 @@
     },
     {
       "path": "owner-readonly.js",
-      "bytes": 2765,
-      "sha256": "37c380e891d7c4c0c44930203c3de7eae5c756115ff5f975189eafa30efcdf87"
+      "bytes": 5120,
+      "sha256": "d4c98f351f3b284212b854670b1a180a9b9d2882cfc7581597a418797d6bb5ac"
+    },
+    {
+      "path": "owner-recapture-ui.js",
+      "bytes": 9264,
+      "sha256": "230a6e9c059950bee6c2e135d821a4a78d1ba7bf8663dcba6b7c7d8d3a0d0dad"
     },
     {
       "path": "owner-review-ui.js",
@@ -138,8 +148,8 @@
     },
     {
       "path": "ui.js",
-      "bytes": 26837,
-      "sha256": "edd564fec1834304448f923e59f7bf7e89d80a6a9d69c3f7e2473decbe6b673a"
+      "bytes": 26902,
+      "sha256": "807cbfd71098eeb598f3ecc0e21cd61b4b1c007e8ff7448bcf4ee07e6eba2c4e"
     },
     {
       "path": "video-draft.js",
@@ -158,8 +168,8 @@
     },
     {
       "path": "workspace.js",
-      "bytes": 6790,
-      "sha256": "2ff8222a28e92efdedb2256b031623aa6f1ab88c32f93d87adfb50012379f61c"
+      "bytes": 7013,
+      "sha256": "918816c6503bcacd9d0296e7b1f01f0f10f937caff1cc175b510512aa640a65d"
     }
   ]
 }
