@@ -1,0 +1,289 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Native append journal TEST ONLY</title><style>body{max-width:680px;margin:24px auto;padding:0 16px;background:#f5f0e8;color:#352c30;font:16px/1.5 system-ui}button,textarea{box-sizing:border-box;width:100%;padding:12px;margin:8px 0;font:inherit}button{background:#733e51;color:white;border:0;border-radius:8px}button:disabled{opacity:.5}textarea{min-height:220px;font-family:monospace}</style></head><body><h1>Native append journal acceptance</h1><p><strong>M1.5l.38-prep — TEST ONLY.</strong> No Google login, network, actual upload, card data, or browser reset. Uses native IndexedDB with simulated Drive responses. Each run creates tiny uniquely named synthetic reservations; no deletion or reset. Copy the first receipt, refresh only this test page, then verify its marker and copy the second receipt. Do not press Run again before verifying.</p><button id="run" disabled>Run native journal checks</button><button id="verify" disabled>Verify persisted marker</button><p id="status" role="status"></p><textarea id="receipt" readonly aria-label="Receipt"></textarea><button id="copy" disabled>Copy receipt</button>
+<script>
+/* M1.1 candidate: bounded verified pilot display; no grading authority. */
+'use strict';
+(function(g){
+const FORMAT='pokegrading.mobile-project.v1', LIMIT=256*1024*1024, TOTAL=512*1024*1024, MAX=128, enc=new TextEncoder(), dec=new TextDecoder('utf-8',{fatal:true});
+const roles=['front-still','back-still','front-condition','back-condition','mixed-condition','perimeter','structural','macro','other'];
+const fail=(ok,msg)=>{if(!ok)throw Error(msg)};const stamp=()=>new Date().toISOString(),id=()=>crypto.randomUUID(); const str=(v,n=200)=>typeof v==='string'&&v.trim().length>0&&v.length<=n;const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);const validHash=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);const sha=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()))].map(x=>x.toString(16).padStart(2,'0')).join('');const clean=p=>JSON.parse(JSON.stringify(p));const canonical=v=>JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x);
+
+const R4_PIN='1bf312dfe2936fa8570e521b24ee044b5272c96c4424efcb88533dca40a4a9d6';
+const R3_PIN='171c6072b402a54c986d46655254e632e1357b71957816d1ea3d5b3535a38daf';
+const PILOT_PIN='48506cbacde8badb3e3c5089a090ae692b585b253879125e5fc86fcc765750d0';
+function validateExchange(p){if(p.exchange===undefined)return;const e=p.exchange;fail(e&&e.format==='pokegrading.m1.1.verified-pilot.v1'&&e.binding&&['projectId','specimenId','sessionId','name','printing','copy'].every(k=>e.binding[k]===p[k]),'Wrong pilot project/specimen/session');fail(Array.isArray(e.binding.originalAssets)&&e.binding.originalAssets.length===3&&e.binding.originalAssets.every(a=>p.assets.some(x=>['id','sha256','bytes','role'].every(k=>a[k]===x[k]))),'Pilot original membership mismatch');fail(Array.isArray(e.attachments)&&e.attachments.length<=32&&e.attachments.every(a=>str(a.name,512)&&validHash(a.sha256)&&Number.isSafeInteger(a.bytes)&&a.bytes>0&&a.bytes<=LIMIT),'Invalid exchange attachments');fail(p.gradeStatus==='pending'&&(['pending_explicit_specimen_authorization','collector_authorized_EX02b_calibration_pending'].includes(e.centeringAuthority))&&e.ownerReport?.status==='pending'&&e.ownerReport.grade===null&&e.ownerReport.gradeRange===null&&e.ownerReport.confidence===null&&Array.isArray(e.findings)&&e.findings.length===6&&e.findings.every(f=>(f.reviewStatus==='unreviewed'||([3,4].includes(e.ownerReport.revision)&&f.id==='O-006'&&f.reviewStatus==='uncertain'))&&f.severity===null&&f.gradeEffect==='none_pending_review'),'Unauthorized pilot review or grade');}
+async function verifyExchange(p){validate(p);if(p.exchange!==undefined)fail([PILOT_PIN,R3_PIN,R4_PIN].includes(await sha(new Blob([canonical(p.exchange)]))),'Unrecognized or altered pilot exchange; no automatic import');return p;}
+function payloads(p){return [...p.assets,...(p.exchange?.attachments||[]),...PRC.payloads(p)];}
+
+function create(name,printing,copy){fail(str(name)&&str(printing)&&str(copy),'Enter card, printing and copy label');return {format:FORMAT,projectId:id(),specimenId:id(),sessionId:id(),name:name.trim(),printing:printing.trim(),copy:copy.trim(),created:stamp(),revision:1,assets:[],measurements:[],reports:[],findings:[],gradeStatus:'pending',history:[{revision:1,action:'create',at:stamp()}]};}
+function validate(p){fail(p&&p.format===FORMAT&&[p.projectId,p.specimenId,p.sessionId].every(uuid)&&new Set([p.projectId,p.specimenId,p.sessionId]).size===3,'Invalid project identity or format');fail(str(p.name)&&str(p.printing)&&str(p.copy)&&str(p.created)&&Number.isSafeInteger(p.revision)&&p.revision>=1,'Invalid project metadata');fail(Array.isArray(p.assets)&&p.assets.length<=MAX&&Array.isArray(p.history)&&p.history.length===p.revision&&p.history.every((x,i)=>x.revision===i+1&&str(x.action)&&str(x.at)),'Invalid revision history');fail(p.gradeStatus==='pending'&&['measurements','reports','findings'].every(k=>Array.isArray(p[k])&&p[k].length===0),'Legacy analytical fields cannot activate grading');let ids=new Set(),keys=new Set(),size=0;for(const a of p.assets){fail(uuid(a.id)&&!ids.has(a.id)&&validHash(a.sha256)&&str(a.name,512)&&typeof a.mime==='string'&&a.mime.length<=200&&roles.includes(a.role)&&a.specimenId===p.specimenId&&a.sessionId===p.sessionId&&Number.isSafeInteger(a.bytes)&&a.bytes>0&&a.bytes<=LIMIT&&str(a.imported),'Invalid asset membership');const k=a.sha256+':'+a.role;fail(!keys.has(k),'Duplicate membership');ids.add(a.id);keys.add(k);size+=a.bytes;}validateExchange(p);PRC.validateMeta(p);size+=PRC.payloads(p).reduce((n,a)=>n+a.bytes,0);size+=(p.exchange?.attachments||[]).reduce((n,a)=>n+a.bytes,0);fail(size<=TOTAL&&new Set(payloads(p).map(a=>a.sha256)).size<=MAX,'Project payload limit exceeded');return p;}
+function bump(p,action){p.revision++;p.history.push({revision:p.revision,action,at:stamp()});return validate(p);}
+async function prepare(p,files,role){validate(p);fail(roles.includes(role),'Select a capture role');const next=clean(p),blobs=new Map();for(const f of files){fail(f instanceof Blob&&str(f.name,512)&&f.size>0&&f.size<=LIMIT,'Invalid file or file exceeds 256 MiB');fail(/^(image|video)\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp|mov|mp4|m4v)$/i.test(f.name),'Select image or video originals');if(role.endsWith('still'))fail(!/^video\//.test(f.type)&&!/\.(mov|mp4|m4v)$/i.test(f.name),'Still role requires an image');if(role.endsWith('condition'))fail(!/^image\//.test(f.type)&&!/\.(jpe?g|png|heic|heif|webp)$/i.test(f.name),'Condition role requires a video');const h=await sha(f);if(next.assets.some(a=>a.sha256===h&&a.role===role))continue;next.assets.push({id:id(),specimenId:p.specimenId,sessionId:p.sessionId,sha256:h,name:f.name,mime:f.type||'',bytes:f.size,role,imported:stamp()});blobs.set(h,f);}if(next.assets.length!==p.assets.length)bump(next,'import originals');return {project:next,blobs,duplicate:next.assets.length===p.assets.length};}
+function coverage(p){const has=r=>p.assets.some(a=>a.role===r);return {front:has('front-still'),back:has('back-still'),condition:has('mixed-condition')||(has('front-condition')&&has('back-condition')),perimeter:has('perimeter'),structural:has('structural'),macro:has('macro')};}
+const table=Uint32Array.from({length:256},(_,i)=>{for(let j=0;j<8;j++)i=i&1?0xedb88320^(i>>>1):i>>>1;return i});async function crc(blob){let c=0xffffffff;for(let i=0;i<blob.size;i+=1024*1024){for(const x of new Uint8Array(await blob.slice(i,i+1024*1024).arrayBuffer()))c=table[(c^x)&255]^(c>>>8)}return (c^0xffffffff)>>>0;}
+function header(n,fn){const b=new Uint8Array(n),v=new DataView(b.buffer);fn(v);return b;}
+async function pack(entries){let parts=[],central=[],off=0,cs=0;for(const [name,b] of entries){let n=enc.encode(name),c=await crc(b),s=b.size;const l=header(30,v=>{v.setUint32(0,0x04034b50,true);v.setUint16(4,20,true);v.setUint32(14,c,true);v.setUint32(18,s,true);v.setUint32(22,s,true);v.setUint16(26,n.length,true)});const d=header(46,v=>{v.setUint32(0,0x02014b50,true);v.setUint16(4,20,true);v.setUint16(6,20,true);v.setUint32(16,c,true);v.setUint32(20,s,true);v.setUint32(24,s,true);v.setUint16(28,n.length,true);v.setUint32(42,off,true)});parts.push(l,n,b);central.push(d,n);off+=30+n.length+s;cs+=46+n.length;}parts.push(...central,header(22,v=>{v.setUint32(0,0x06054b50,true);v.setUint16(8,entries.length,true);v.setUint16(10,entries.length,true);v.setUint32(12,cs,true);v.setUint32(16,off,true)}));return new Blob(parts,{type:'application/zip'});}
+async function unpack(b){fail(b.size>=22&&b.size<=TOTAL+2*1024*1024,'Backup size limit');const end=new DataView(await b.slice(-22).arrayBuffer());const n=end.getUint16(10,true),size=end.getUint32(12,true),start=end.getUint32(16,true);fail(end.getUint32(0,true)===0x06054b50&&end.getUint16(4,true)===0&&end.getUint16(6,true)===0&&end.getUint16(8,true)===n&&end.getUint16(20,true)===0&&n>0&&n<=MAX+1&&size<=65536&&start+size===b.size-22,'Unsupported ZIP directory');const cd=new Uint8Array(await b.slice(start,start+size).arrayBuffer()),v=new DataView(cd.buffer),out=new Map();let p=0,expected=0;for(let i=0;i<n;i++){fail(p+46<=size&&v.getUint32(p,true)===0x02014b50,'Invalid ZIP member');let flags=v.getUint16(p+8,true),method=v.getUint16(p+10,true),c=v.getUint32(p+16,true),len=v.getUint32(p+20,true),nl=v.getUint16(p+28,true),xl=v.getUint16(p+30,true),cl=v.getUint16(p+32,true),o=v.getUint32(p+42,true);fail(!flags&&!method&&len===v.getUint32(p+24,true)&&len<=LIMIT&&xl===0&&cl===0&&p+46+nl<=size&&o===expected&&o+30+nl+len<=start,'Invalid stored ZIP entry');let name=dec.decode(cd.slice(p+46,p+46+nl));fail((name==='manifest.json'||/^media\/[a-f0-9]{64}$/.test(name))&&!out.has(name),'Unsafe or duplicate backup path');const l=new Uint8Array(await b.slice(o,o+30+nl).arrayBuffer()),lv=new DataView(l.buffer);fail(lv.getUint32(0,true)===0x04034b50&&!lv.getUint16(6,true)&&!lv.getUint16(8,true)&&lv.getUint32(14,true)===c&&lv.getUint32(18,true)===len&&lv.getUint32(22,true)===len&&lv.getUint16(26,true)===nl&&!lv.getUint16(28,true)&&dec.decode(l.slice(30))===name,'ZIP local mismatch');const payload=b.slice(o+30+nl,o+30+nl+len);fail(await crc(payload)===c,'ZIP CRC mismatch');out.set(name,payload);expected=o+30+nl+len;p+=46+nl;}fail(p===size&&expected===start,'Unexpected ZIP bytes');return out;}
+async function exportProject(p,read){await verifyExchange(p);await PRC.replay(p,read);let entries=[],unique=new Map();for(const a of payloads(p)){if(unique.has(a.sha256))continue;const b=await read(a.sha256);fail(b&&b.size===a.bytes&&await sha(b)===a.sha256,'Original missing or altered: '+a.name);unique.set(a.sha256,b);entries.push(['media/'+a.sha256,b]);}const manifest={format:'pokegrading.mobile-backup.v1',project:p,projectSha256:await sha(new Blob([canonical(p)]))};entries.unshift(['manifest.json',new Blob([JSON.stringify(manifest)],{type:'application/json'})]);return pack(entries);}
+async function restore(b){const entries=await unpack(b);fail(entries.has('manifest.json')&&entries.get('manifest.json').size<=1024*1024,'Missing or oversized manifest');const m=JSON.parse(dec.decode(await entries.get('manifest.json').arrayBuffer()));fail(m.format==='pokegrading.mobile-backup.v1','Unsupported backup');const p=await verifyExchange(m.project);fail(await sha(new Blob([canonical(p)]))===m.projectSha256,'Project digest mismatch');let blobs=new Map();for(const a of payloads(p)){const v=entries.get('media/'+a.sha256);fail(v&&v.size===a.bytes,'Missing original');if(!blobs.has(a.sha256)){fail(await sha(v)===a.sha256,'Original hash mismatch');blobs.set(a.sha256,v)}}fail(entries.size===blobs.size+1,'Unexpected payload');await PRC.replay(p,h=>blobs.get(h));return {project:p,blobs};}
+function planCommit(current,next,expected){validate(next);if(!current){fail(expected===null,'Project missing');return 'write';}fail(current.specimenId===next.specimenId&&current.sessionId===next.sessionId,'Specimen/session conflict');if(expected===null){fail(canonical(current)===canonical(next),'Existing project conflict; no overwrite');return 'duplicate';}fail(current.revision===expected&&next.revision===expected+1,'Stale project revision');fail(canonical(current.exchange??null)===canonical(next.exchange??null),'Pilot exchange history immutable; successor imports not supported');fail(PRC.appendOnly(current,next),'Centering history changed');fail(current.assets.every((a,i)=>canonical(a)===canonical(next.assets[i]))&&current.history.every((a,i)=>canonical(a)===canonical(next.history[i])),'Historical evidence changed');return 'write';}
+g.PG={FORMAT,roles,LIMIT,TOTAL,create,validate,prepare,coverage,sha,exportProject,restore,planCommit,pack,unpack,canonical,verifyExchange,payloads};})(globalThis);
+
+</script>
+<script>
+/* M1.3a research-only, read-only remote evidence resolver. No persistent credentials. */
+'use strict';
+(function(g){
+class SourceError extends Error{constructor(code,message){super(message);this.name='SourceError';this.code=code;}}
+const fail=(code,msg)=>{throw new SourceError(code,msg)};
+const idOK=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(x);
+const hashOK=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const digest=p=>PG.sha(new Blob([PG.canonical(p)]));
+async function bind(p,index){
+ await PG.verifyExchange(p);
+ if(!index||index.format!=='pokegrading.source-index.v1'||index.provider!=='google-drive'||['projectId','specimenId','sessionId','revision'].some(k=>index[k]!==p[k])||index.projectSha256!==await digest(p))fail('project_binding','Source index does not belong to this exact project revision');
+ const refs=new Map();for(const a of PG.payloads(p)){const prior=refs.get(a.sha256);if(prior&&prior.bytes!==a.bytes)fail('index_invalid','Conflicting payload sizes');refs.set(a.sha256,a);}
+ if(!Array.isArray(index.entries)||index.entries.length!==refs.size)fail('index_invalid','Incomplete source index');
+ const byHash=new Map(), ids=new Set();for(const x of index.entries){if(!x||!hashOK(x.sha256)||!idOK(x.fileId)||!refs.has(x.sha256)||refs.get(x.sha256).bytes!==x.bytes||byHash.has(x.sha256)||ids.has(x.fileId))fail('index_invalid','Invalid or duplicate source binding');byHash.set(x.sha256,Object.freeze({fileId:x.fileId,...refs.get(x.sha256)}));ids.add(x.fileId);}
+ return byHash;
+}
+function driveTransport({getToken,fetchImpl=fetch}){return async a=>{
+ let token;try{token=await getToken();}catch{fail('auth_required','Google authorization required');}if(typeof token!=='string'||!token.trim())fail('auth_required','Google authorization required');
+ let res;try{res=await fetchImpl('https://www.googleapis.com/drive/v3/files/'+encodeURIComponent(a.fileId)+'?alt=media',{headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});}catch{fail('network_error','Could not reach authorized source');}
+ if(res.status===401)fail('auth_required','Authorization expired');if(res.status===403)fail('access_denied','Source access denied or quota restricted');if(res.status===404)fail('source_unavailable','Source unavailable or not shared with this app');if(res.status===429)fail('rate_limited','Provider rate limit; retry later');if(res.status!==200)fail('provider_error','Source provider returned HTTP '+res.status);
+ // Full object only: no partial content may be presented as a verified original.
+ let bytes;try{const reader=res.body.getReader();let total=0,parts=[];try{for(;;){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>a.bytes){await reader.cancel();fail('size_mismatch','Source exceeds expected length');}parts.push(value);}}finally{reader.releaseLock();}bytes=new Blob(parts);}catch(e){if(e instanceof SourceError)throw e;fail('read_error','Source response could not be read');}
+ return bytes;
+};}
+async function create(p,index,readRemote){const refs=await bind(p,index);return Object.freeze({read:async h=>{const a=refs.get(h);if(!a)fail('unknown_source','Unknown source reference');const b=await readRemote(a);if(!(b instanceof Blob))fail('read_error','No source bytes returned');if(b.size!==a.bytes)fail('size_mismatch','Source length differs: '+a.name);if(await PG.sha(b)!==h)fail('hash_mismatch','Source digest differs: '+a.name);return b.slice(0,b.size,a.mime||'application/octet-stream');},count:refs.size});}
+ g.PGRemote={create,driveTransport,digest,SourceError};
+})(globalThis);
+
+</script>
+<script>
+/* M1.3d research: Drive v3 contract adapter, no live authorization or automatic uploads. */
+'use strict';
+(function(g){
+const API='https://www.googleapis.com/drive/v3/', UP='https://www.googleapis.com/upload/drive/v3/files', TAG='pg-journal-v1', CAP=256*1024*1024, FIELDS='id,size,sha256Checksum,appProperties,trashed,ownedByMe,shared,mimeType';
+const fail=(c,m)=>{throw new PGRemote.SourceError(c,m)}, ok=(x,c,m)=>{if(!x)fail(c,m)};
+const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,110}$/.test(x), hash=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x), kind=x=>x==='commit'||x==='payload';
+// Provider MIME is descriptive for opaque evidence; it is never used for playback.
+// Accept application and media families, with native/active exclusions.
+// Keep commit formats strict; require binding, privacy, exact length and SHA-256.
+const commitMimes=new Set(['application/octet-stream','application/json','text/plain']);
+const excludedMimes=new Set(['application/javascript','application/x-javascript','application/ecmascript','application/xhtml+xml','application/xml','application/x-shockwave-flash','image/svg+xml']);
+const allowedMime=(k,m)=>{
+ if(typeof m!=='string'||! /^[a-zA-Z0-9][a-zA-Z0-9.+_-]*\/[a-zA-Z0-9][a-zA-Z0-9.+_-]*$/.test(m)||m.length>127)return false;
+ m=m.toLowerCase();if(k==='commit')return commitMimes.has(m);
+ if(k!=='payload'||m.startsWith('application/vnd.google-apps.')||excludedMimes.has(m))return false;
+ return /^(application|image|video|audio)\//.test(m)||m==='text/plain'||m==='text/csv'||m==='text/tab-separated-values';
+};
+const prop=(k,v)=>`appProperties has { key='${k}' and value='${v}' }`;
+const url=(path,params)=>path+'?'+new URLSearchParams(params);
+function create({getToken,fetchImpl=fetch,maxBytes=CAP,maxPages=64}){
+ let account=null, boundToken=null, identity=null;
+ async function req(u,t,opts={}){let r;try{r=await fetchImpl(u,{...opts,headers:{...opts.headers,Authorization:'Bearer '+t},cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});}catch{fail('network_error','Drive request failed; outcome of write may be unknown');}return r;}
+ function status(r){if(r.ok)return;fail(({401:'auth_required',403:'access_denied',404:'source_unavailable',429:'rate_limited',409:'upload_conflict'})[r.status]||'provider_error','Drive HTTP '+r.status);}
+ async function json(r){status(r);try{return await r.json()}catch{fail('provider_error','Unreadable Drive receipt')}}
+ async function token(){const t=await getToken();ok(typeof t==='string'&&t.length,'auth_required','Connect first');if(t!==boundToken){const a=await json(await req(url(API+'about',{fields:'user(permissionId,displayName,emailAddress)'}),t));ok(id(a?.user?.permissionId),'account_unknown','No account identity');ok(account===null||account===a.user.permissionId,'account_changed','Account changed; use a fresh explicitly selected workspace');account=a.user.permissionId;identity={id:account,displayName:a.user.displayName||null,email:a.user.emailAddress||null};boundToken=t;}return t;}
+ function metadataIssues(r){const p=r?.appProperties,issues=[];const check=(v,label)=>{if(!v)issues.push(label)};const flag=(v)=>v===undefined?'missing':typeof v==='boolean'?String(v):'wrong type';check(id(r?.id),'id missing/invalid');check(r?.trashed===false,'trashed='+flag(r?.trashed));check(r?.ownedByMe===true,'ownedByMe='+flag(r?.ownedByMe));check(r?.shared===false,'shared='+flag(r?.shared));check(allowedMime(p?.kind,r?.mimeType),'mimeType='+ (typeof r?.mimeType==='string'&&/^[a-zA-Z0-9.+/-]{1,100}$/.test(r.mimeType)?r.mimeType:'missing/invalid'));check(p?.pg===TAG,'appProperties.pg missing/mismatch');check(kind(p?.kind),'appProperties.kind missing/invalid');check(id(p?.project),'appProperties.project missing/invalid');check(hash(p?.key),'appProperties.key missing/invalid');return issues;}
+ function meta(r){const p=r?.appProperties,issues=metadataIssues(r);ok(!issues.length,'metadata_invalid','Private journal metadata rejected: '+issues.join('; '));const n=Number(r.size);ok(typeof r.size==='string'&&/^\d+$/.test(r.size)&&Number.isSafeInteger(n)&&n>0&&n<=maxBytes,'size_mismatch','Object outside size limit');if(r.sha256Checksum!==undefined)ok(r.sha256Checksum===p.key,'hash_mismatch','Provider digest differs');return {id:r.id,kind:p.kind,projectId:p.project,key:p.key,bytes:n};}
+ // Read-only investigation of the exact expected filename. No credentials or file IDs in diagnostic output.
+ async function auditFirst(projectId,key,bytes){ok(id(projectId)&&hash(key)&&Number.isSafeInteger(bytes)&&bytes>0&&bytes<=maxBytes,'metadata_invalid','Invalid diagnostic target');const t=await token(),name='PokeGrading_payload_'+key+'.bin';const a=await json(await req(url(API+'files',{q:"trashed = false and name = '"+name+"'",corpora:'user',spaces:'drive',pageSize:'100',fields:'nextPageToken,incompleteSearch,files(name,'+FIELDS+')'}),t));ok(a.incompleteSearch!==true&&!a.nextPageToken&&Array.isArray(a.files),'listing_invalid','Incomplete diagnostic listing');const rows=[];for(const f of a.files){ok(f.name===name,'listing_invalid','Unexpected diagnostic name');const issues=metadataIssues(f);if(f.appProperties?.project!==projectId)issues.push('project does not match expected');if(f.appProperties?.key!==key)issues.push('key does not match expected');if(f.appProperties?.kind!=='payload')issues.push('kind does not match expected payload');if(f.size!==String(bytes))issues.push('size missing/mismatch');if(f.sha256Checksum!==undefined&&f.sha256Checksum!==key)issues.push('provider checksum mismatch');if(issues.length){rows.push({status:'blocked',issues});continue;}try{await read(t,meta(f));rows.push({status:'verified',issues:[]});}catch(e){rows.push({status:'blocked',issues:[e.code||'read_error']});}}return {matches:rows.length,rows};}
+ async function listInternal(t,k,p,h){ok(kind(k)&&(p===undefined||id(p))&&(h===undefined||hash(h)),'listing_invalid','Invalid filter');const q=["trashed = false","'me' in owners",prop('pg',TAG),prop('kind',k),...(p===undefined?[]:[prop('project',p)]),...(h===undefined?[]:[prop('key',h)])].join(' and ');let page,seen=new Set(),rows=[],ids=new Set();for(let i=0;i<maxPages;i++){const a=await json(await req(url(API+'files',{q,corpora:'user',spaces:'drive',pageSize:'100',fields:'nextPageToken,incompleteSearch,files('+FIELDS+')',...(page?{pageToken:page}:{})}),t));ok(a.incompleteSearch!==true&&Array.isArray(a.files),'listing_invalid','Incomplete Drive search');for(const f of a.files){const r=meta(f);ok(r.kind===k&&(p===undefined||r.projectId===p)&&(h===undefined||r.key===h)&&!ids.has(r.id),'listing_invalid','Unexpected or duplicate list row');ids.add(r.id);rows.push(r);ok(rows.length<=512,'listing_invalid','Listing exceeds bounded research limit');}if(!a.nextPageToken)return rows;ok(typeof a.nextPageToken==='string'&&!seen.has(a.nextPageToken),'listing_invalid','Repeated page token');seen.add(a.nextPageToken);page=a.nextPageToken;}fail('listing_invalid','Pagination limit reached');}
+ async function list(k,p,h){return listInternal(await token(),k,p,h)}
+ async function discover(){const rows=await listInternal(await token(),'commit');return [...new Set(rows.map(r=>r.projectId))].sort();}
+ async function metadata(t,i){ok(id(i),'metadata_invalid','Invalid file ID');return meta(await json(await req(url(API+'files/'+i,{fields:FIELDS}),t)));}
+ async function read(t,r){const b=await PGRemote.driveTransport({getToken:()=>t,fetchImpl})({fileId:r.id,bytes:r.bytes});ok(b.size===r.bytes,'size_mismatch','Remote size mismatch');ok(await PG.sha(b)===r.key,'hash_mismatch','Remote digest mismatch');return b;}
+ async function get(i){const t=await token();return read(t,await metadata(t,i));}
+ function session(u){let x;try{x=new URL(u)}catch{fail('upload_unknown','Missing or unreadable resumable Location header')}ok(x.origin==='https://www.googleapis.com'&&x.pathname==='/upload/drive/v3/files'&&x.searchParams.has('upload_id')&&!x.username&&!x.password&&!x.hash,'upload_unknown','Untrusted upload session');return x.href;}
+ async function createObject(m,b){ok(kind(m?.kind)&&id(m.projectId)&&hash(m.key)&&b instanceof Blob&&b.size>0&&b.size<=maxBytes,'metadata_invalid','Invalid create request');ok(await PG.sha(b)===m.key,'hash_mismatch','Source changed before upload');const t=await token();const generated=await json(await req(url(API+'files/generateIds',{count:'1',space:'drive',type:'files'}),t));const i=generated?.ids?.[0];ok(id(i),'upload_unknown','No generated ID');const props={pg:TAG,kind:m.kind,project:m.projectId,key:m.key};const body=JSON.stringify({id:i,name:'PokeGrading_'+m.kind+'_'+m.key+'.bin',mimeType:'application/octet-stream',appProperties:props});
+ async function confirm(){const row=await metadata(t,i);ok(row.kind===m.kind&&row.projectId===m.projectId&&row.key===m.key&&row.bytes===b.size,'upload_conflict','Created object does not match intent');await read(t,row);return {id:i};}
+ let init;try{init=await req(url(UP,{uploadType:'resumable',fields:FIELDS}),t,{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(b.size)},body});}catch{fail('upload_unknown','Session initiation uncertain; reconcile before new upload');}if(init.status===409)return confirm();status(init);const u=session(init.headers.get('Location'));
+ // Browser-safe pilot: one full-body PUT per object. Google supports single-request resumable media upload. No intermediate 308 expected. Retain redirect:error so authorization and evidence are never redirected.
+ async function reconcile(){try{return await confirm()}catch(e){if(e.code!=='source_unavailable'&&e.code!=='network_error')throw e;fail('upload_unknown','File completion not confirmed; inspect staged files before retrying (no automatic new upload)');}}
+ let r;try{r=await req(u,t,{method:'PUT',headers:{'Content-Type':'application/octet-stream','Content-Range':`bytes 0-${b.size-1}/${b.size}`},body:b});}catch{return reconcile();}
+ if(r.status===200||r.status===201||r.status===409)return confirm();if(r.status===308||r.status===404||r.status>=500||r.status===429)return reconcile();status(r);fail('upload_unknown','Unexpected upload response; reconcile before retry');}
+
+ async function identify(){await token();return {...identity};}
+ return Object.freeze({list,get,create:createObject,discover,identify,auditFirst});
+}
+g.PGDriveJournal={create};})(globalThis);
+
+</script>
+<script>
+/* M1.3b: synthetic-only Drive connection lab. Never uploads card evidence. */
+'use strict';
+(function(g){
+const SCOPE='https://www.googleapis.com/auth/drive.file', FMT='pokegrading.drive-lab-receipt.v1', SAMPLE='PokeGrading M1.3b synthetic connection control. No card or personal data.\n';
+const err=(code,msg)=>new PGRemote.SourceError(code,msg);const idOK=s=>typeof s==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(s);const clientOK=s=>typeof s==='string'&&/^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(s);
+function broker({oauth,clientId,now=()=>Date.now()}){
+ if(!clientOK(clientId)||!oauth?.initTokenClient)throw err('config','A valid web OAuth client ID and Google Identity library are required');
+ let token=null,until=0,epoch=0,pending=null;
+ const clear=()=>{token=null;until=0;epoch++;if(pending){const p=pending;pending=null;p.reject(err('session_closed','Connection closed'));}};
+ const getToken=()=>{if(token&&now()<until-30000)return token;token=null;until=0;return null;};
+ function connect(){if(pending)return Promise.reject(err('busy','Authorization already in progress'));clear();const e=epoch;return new Promise((resolve,reject)=>{pending={reject};function finish(error,r){if(e!==epoch||!pending)return;pending=null;if(error){reject(error);return;}const scopes=String(r?.scope||'').trim().split(/\s+/);const life=Number(r?.expires_in);if(r?.error||typeof r?.access_token!=='string'||!r.access_token||!Number.isFinite(life)||life<=30||scopes.length!==1||scopes[0]!==SCOPE){reject(err('auth_denied','Drive file authorization not granted as requested'));return;}token=r.access_token;until=now()+life*1000;resolve(true);}
+ try{oauth.initTokenClient({client_id:clientId,scope:SCOPE,include_granted_scopes:false,callback:r=>finish(null,r),error_callback:()=>finish(err('popup_failed','Google authorization popup failed or was closed'))}).requestAccessToken({prompt:'select_account'});}catch{finish(err('popup_failed','Google authorization could not start'));}});}
+ function revoke(){const t=getToken();clear();if(!t)return Promise.reject(err('auth_required','Reconnect or remove access in Google Account settings'));return new Promise((resolve,reject)=>{try{oauth.revoke(t,r=>r?.successful===true?resolve(true):reject(err('revoke_failed','Revocation not confirmed; use Google Account permissions')));}catch{reject(err('revoke_failed','Revocation not confirmed'));}});}
+ return Object.freeze({connect,getToken,disconnect:clear,revoke});
+}
+const sample=()=>new Blob([SAMPLE],{type:'text/plain'});
+async function validateReceipt(r){const b=sample();if(!r||Object.keys(r).sort().join(',')!=='bytes,fileId,format,sha256'||r.format!==FMT||!idOK(r.fileId)||r.bytes!==b.size||r.sha256!==await PG.sha(b))throw err('receipt_invalid','Not a valid synthetic connection receipt');return Object.freeze({...r});}
+function lab({getToken,fetchImpl=fetch}){
+ const transport=PGRemote.driveTransport({getToken,fetchImpl});
+ async function verify(r){r=await validateReceipt(r);const b=await transport(r);if(b.size!==r.bytes)throw err('size_mismatch','Control length mismatch');if(await PG.sha(b)!==r.sha256)throw err('hash_mismatch','Control digest mismatch');return true;}
+ async function create(){const t=await getToken();if(!t)throw err('auth_required','Connect to Drive first');const b=sample(),h=await PG.sha(b),boundary='pg_'+crypto.randomUUID().replaceAll('-','');const metadata={name:'PokeGrading_M1_3b_TEST_ONLY_'+crypto.randomUUID()+'.txt',mimeType:'text/plain',appProperties:{purpose:'pokegrading-m1-3b-synthetic-control',sha256:h}};const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify(metadata),'\r\n--'+boundary+'\r\nContent-Type: text/plain\r\n\r\n',b,'\r\n--'+boundary+'--\r\n']);let res;try{res=await fetchImpl('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,size,sha256Checksum',{method:'POST',headers:{Authorization:'Bearer '+t,'Content-Type':'multipart/related; boundary='+boundary},body,cache:'no-store',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer'});}catch{throw err('upload_unknown','Upload outcome unknown; inspect Drive before retrying');}if(!res.ok)throw err(res.status===401?'auth_required':res.status===403?'access_denied':res.status===429?'rate_limited':'upload_failed','Upload returned HTTP '+res.status+'; inspect Drive before retrying');let m;try{m=await res.json();}catch{throw err('upload_unknown','Upload receipt unreadable; inspect Drive before retrying');}if(!idOK(m.id)||String(m.size)!==String(b.size)||(m.sha256Checksum&&m.sha256Checksum!==h))throw err('upload_unknown','Upload receipt differs; inspect Drive before retrying');return validateReceipt({format:FMT,fileId:m.id,bytes:b.size,sha256:h});}
+ return Object.freeze({create,verify});
+}
+g.PGDriveLab={broker,lab,validateReceipt,sample,SCOPE,clientOK};
+})(globalThis);
+
+</script>
+<script>
+/* Isolated test journal. Never erase a pending reservation, never store tokens or session URLs. */
+'use strict';
+(function(g){
+const DB='pokegrading-test-only-drive-append-journal-v1', STORE='reservations';
+const ok=(x,m)=>{if(!x)throw Error(m)};
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const phases=['reserved','id_reserved','initiation_intent','media_intent','verified'];
+function validate(r,slot){ok(r&&r.binding?.slot===slot&&Number.isSafeInteger(r.revision)&&r.revision>=1&&phases.includes(r.phase)&&(r.phase==='reserved'?r.objectId===null:typeof r.objectId==='string'&&/^[A-Za-z0-9_-]{1,110}$/.test(r.objectId)),'Invalid journal record');return r}
+function next(slot,old,phase,objectId){validate(old,slot);ok((phases.indexOf(phase)===phases.indexOf(old.phase)+1||phase==='verified'&&old.phase!=='reserved'&&old.phase!=='verified')&&(!old.objectId||old.objectId===objectId),'Invalid journal transition');return validate({...old,revision:old.revision+1,phase,objectId},slot)}
+function initial(slot,binding){return validate({binding:structuredClone(binding),revision:1,phase:'reserved',objectId:null},slot)}
+function create(indexedDB){ok(indexedDB&&typeof indexedDB.open==='function','Native IndexedDB required');let dbp;
+function open(){return dbp??=(new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('Journal open blocked'));r.onsuccess=()=>{const db=r.result;db.onversionchange=()=>db.close();resolve(db)}}))}
+async function tx(slot,mutate){const db=await open();return new Promise((resolve,reject)=>{let value,problem;const t=db.transaction(STORE,mutate?'readwrite':'readonly',...(mutate?[{durability:'strict'}]:[]));if(mutate&&t.durability!=='strict'){t.abort();reject(Error('Strict transaction durability unavailable'));return}const s=t.objectStore(STORE);t.oncomplete=()=>resolve(value);t.onabort=()=>reject(problem||t.error||Error('Journal transaction aborted'));t.onerror=()=>{};const r=s.get(slot);r.onsuccess=()=>{try{const old=r.result===undefined?null:validate(r.result,slot);if(!mutate){value=old;return}const result=mutate(old);value=result.value;if(result.write)s.put(result.write,slot)}catch(e){problem=e;t.abort()}}})}
+return Object.freeze({read:slot=>tx(slot),reserve:(slot,binding)=>tx(slot,old=>old?{value:{created:false,record:old}}:(()=>{const r=initial(slot,binding);return {value:{created:true,record:r},write:r}})()),advance:(slot,expected,{phase,objectId})=>tx(slot,old=>{ok(old&&eq(old,expected),'Journal compare-and-set conflict');const r=next(slot,old,phase,objectId);return {value:r,write:r}})});
+}
+g.PGAppendJournal=Object.freeze({create,initial,next,validate});})(globalThis);
+
+</script>
+<script>
+/* M1.5l.36 research: injected transport ONLY; no live UI or automatic authorization. */
+'use strict';
+(function(g){
+const PROJECT='TEST_ONLY_M15L36_APPEND', FOLDER='PokeGrading_TEST_ONLY_M15L36_APPEND', TAG='pg-journal-v1', ORIGIN='https://www.googleapis.com', UP='/upload/drive/v3/files', API='/drive/v3/', FIELDS='id,size,sha256Checksum,appProperties,trashed,ownedByMe,shared,mimeType', FF='id,name,mimeType,trashed,ownedByMe,shared,appProperties', SAMPLE='PokeGrading M1.5l.36 append-only synthetic test. No owner data.\n';
+const ok=(x,m)=>{if(!x)throw Error(m)};const id=x=>typeof x==='string'&&/^[A-Za-z0-9_-]{1,110}$/.test(x);const eq=(a,b)=>PG.canonical(a)===PG.canonical(b);const sample=()=>new Blob([SAMPLE],{type:'application/octet-stream'});
+function create({broker,fetchImpl,folderId,journal}){
+ ok(typeof fetchImpl==='function'&&id(folderId)&&journal&&['read','reserve','advance'].every(k=>typeof journal[k]==='function'),'Explicit injected transport, test folder and durable journal required');
+ let token=null,identity=null,adapter=null,busy=false,approved=false,spent=false,closed=false,active=false,stage='idle',generated=null,session=null,key=null,bytes=null,allowed=new Set(),calls=[],record=null,slot=null;
+ const check=()=>ok(!closed&&token&&broker.getToken()===token,'Connection closed or token changed');
+ const persist=async(phase,objectId)=>{check();record=await journal.advance(slot,record,{phase,objectId});check();ok(record.phase===phase&&record.objectId===objectId,'Durable journal readback failed')};
+ const query=(path,params)=>ORIGIN+path+'?'+new URLSearchParams(params);
+ const send=async(u,o)=>{check();calls.push({method:o.method||'GET',path:new URL(u).pathname});const r=await fetchImpl(u,o);check();return r};
+ const opts=()=>({method:'GET',headers:{Authorization:'Bearer '+token},cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+ const folder=async()=>{const r=await send(query(API+'files/'+folderId,{fields:FF}),opts());ok(r.ok,'Test folder unavailable');const f=await r.json();ok(f.id===folderId&&f.name===FOLDER&&f.mimeType==='application/vnd.google-apps.folder'&&f.trashed===false&&f.ownedByMe===true&&f.shared===false&&eq(f.appProperties,{purpose:PROJECT}),'Unverified test folder');};
+ const parent=r=>ok(Array.isArray(r.parents)&&r.parents.length===1&&r.parents[0]===folderId,'Object outside isolated folder');
+ const exactProps=()=>({pg:TAG,kind:'payload',project:PROJECT,key});
+ const listQuery=()=>`trashed = false and 'me' in owners and appProperties has { key='pg' and value='${TAG}' } and appProperties has { key='kind' and value='payload' } and appProperties has { key='project' and value='${PROJECT}' } and appProperties has { key='key' and value='${key}' }`;
+ async function guardedFetch(raw,o={}){
+  check();const u=new URL(raw),q=u.searchParams,ks=[...q.keys()],m=(o.method||'GET').toUpperCase(),p=u.pathname;
+  const exact=(...names)=>ks.length===names.length&&names.every(n=>ks.filter(k=>k===n).length===1);
+  ok(u.origin===ORIGIN&&!u.username&&!u.password&&!u.hash&&o.redirect==='error'&&o.credentials==='omit'&&o.headers?.Authorization==='Bearer '+token,'Unsafe transport');
+  if(m==='GET'&&p===API+'about'){ok(!active&&!identity&&exact('fields')&&q.get('fields')==='user(permissionId,displayName,emailAddress)'&&o.body==null,'Identity request rejected');return send(u.href,o)}
+  ok(active&&approved&&key,'Explicit confirmed run required');
+  if(m==='GET'&&p===API+'files'){
+   ok(stage==='preflight'&&o.body==null&&exact('q','corpora','spaces','pageSize','fields')&&q.get('q')===listQuery()&&q.get('corpora')==='user'&&q.get('spaces')==='drive'&&q.get('pageSize')==='100'&&q.get('fields')===`nextPageToken,incompleteSearch,files(${FIELDS})`,'Unscoped query blocked');
+   // Global exact test-project/hash match prevents duplicates outside the folder too.
+   q.set('fields',`nextPageToken,incompleteSearch,files(${FIELDS},parents)`);const r=await send(u.href,o);if(r.ok){const j=await r.clone().json();ok(Array.isArray(j.files)&&!j.nextPageToken&&j.incompleteSearch!==true&&j.files.length<=1,'Ambiguous synthetic listing');for(const f of j.files){parent(f);ok(id(f.id)&&f.id!==folderId,'Invalid synthetic row')}}return r;
+  }
+  if(m==='GET'&&p===API+'files/generateIds'){
+   ok(stage==='create'&&!generated&&o.body==null&&exact('count','space','type')&&q.get('count')==='1'&&q.get('space')==='drive'&&q.get('type')==='files','ID generation blocked');
+   const r=await send(u.href,o);if(r.ok){const j=await r.clone().json();ok(Array.isArray(j.ids)&&j.ids.length===1&&id(j.ids[0])&&j.ids[0]!==folderId&&!allowed.has(j.ids[0]),'Invalid generated ID');generated=j.ids[0];await persist('id_reserved',generated);allowed.add(generated);stage='generated'}return r;
+  }
+  if(m==='POST'&&p===UP){
+   ok(stage==='generated'&&generated&&exact('uploadType','fields')&&q.get('uploadType')==='resumable'&&q.get('fields')===FIELDS,'Unexpected upload initiation');
+   const expected={id:generated,name:'PokeGrading_payload_'+key+'.bin',mimeType:'application/octet-stream',appProperties:exactProps()};
+   ok(typeof o.body==='string'&&eq(JSON.parse(o.body),expected)&&o.headers['X-Upload-Content-Length']===String(bytes)&&o.headers['X-Upload-Content-Type']==='application/octet-stream','Upload metadata/body rejected');
+   await persist('initiation_intent',generated);stage='initiated';const r=await send(u.href,{...o,body:JSON.stringify({...expected,parents:[folderId]})});if(r.ok){const loc=new URL(r.headers.get('Location'));ok(loc.origin===ORIGIN&&loc.pathname===UP&&!loc.username&&!loc.password&&!loc.hash&&[...loc.searchParams.keys()].length===1&&!!loc.searchParams.get('upload_id'),'Untrusted new session');session=loc.href}return r;
+  }
+  if(m==='PUT'&&p===UP){
+   ok(stage==='initiated'&&session&&u.href===session&&o.body instanceof Blob&&o.body.size===bytes&&await PG.sha(o.body)===key&&o.headers['Content-Range']===`bytes 0-${bytes-1}/${bytes}`,'Unexpected session/media upload');await persist('media_intent',generated);stage='uploaded';return send(u.href,o);
+  }
+  const match=/^\/drive\/v3\/files\/([A-Za-z0-9_-]{1,110})$/.exec(p);
+  ok(m==='GET'&&o.body==null&&match&&allowed.has(match[1])&&['preflight','initiated','uploaded'].includes(stage),'Mutation or unrelated read blocked');
+  if(exact('fields')&&q.get('fields')===FIELDS){q.set('fields',FIELDS+',parents');const r=await send(u.href,o);if(r.ok){const j=await r.clone().json();parent(j);ok(j.id===match[1]&&eq(j.appProperties,exactProps())&&j.size===String(bytes)&&j.trashed===false&&j.ownedByMe===true&&j.shared===false,'Metadata binding rejected')}return r}
+  ok(exact('alt')&&q.get('alt')==='media','Unexpected object read');return send(u.href,o);
+ }
+ async function connect(){ok(!busy&&!closed&&!identity,'Cannot reconnect');busy=true;try{await broker.connect();token=broker.getToken();check();adapter=PGDriveJournal.create({getToken:()=>token,fetchImpl:guardedFetch,maxBytes:4096,maxPages:1});identity=await adapter.identify();return {...identity}}finally{busy=false}}
+ function confirm(account,typed){check();ok(!busy&&identity?.id===account&&typed===FOLDER,'Explicit account and test-folder confirmation required');approved=true}
+ async function run(){check();ok(!busy&&approved&&!spent,'One run per session; no automatic retry');spent=true;busy=true;active=true;try{
+ const b=sample();bytes=b.size;key=await PG.sha(b);slot=await PG.sha(new Blob([PG.canonical({account:identity.id,project:PROJECT,key})]));await folder();stage='preflight';
+ const binding={slot,folderId,project:PROJECT,key,bytes};
+ record=await journal.read(slot);if(record)ok(eq(record.binding,binding),'Journal binding changed; stop');
+ const rows=await adapter.list('payload',PROJECT,key);ok(rows.length<=1,'Ambiguous exact synthetic object');let outcome;
+ if(record){
+   ok(record.objectId&&id(record.objectId)&&record.objectId!==folderId,'Uncertain reservation without ID; manual review required');
+   ok(!rows.length||rows[0].id===record.objectId,'Conflicting synthetic object; manual review required');
+   allowed.add(record.objectId);const back=await adapter.get(record.objectId);
+   ok(back.size===bytes&&await PG.sha(back)===key,'Reserved object mismatch');
+   await folder();if(record.phase!=='verified')await persist('verified',record.objectId);
+   outcome='reserved_id_verified_no_write';
+ }else if(rows.length===1){
+   allowed.add(rows[0].id);const back=await adapter.get(rows[0].id);ok(back.size===bytes&&await PG.sha(back)===key,'Existing object mismatch');await folder();
+   outcome='existing_verified_no_write';
+ }else{
+   const r=await journal.reserve(slot,binding);ok(r.created===true&&r.record.phase==='reserved'&&eq(r.record.binding,binding),'Concurrent reservation; reopen for read-only reconciliation');
+   record=r.record;check();stage='create';const made=await adapter.create({kind:'payload',projectId:PROJECT,key},b);ok(made.id===generated,'Created ID differs');await folder();await persist('verified',generated);outcome='created_verified';
+ }
+ check();return {format:'pokegrading.drive-append-durable.research.v1',status:'pass',project:PROJECT,outcome,bytes,sha256:key,requests:calls.length,methods:calls.map(x=>x.method),authority:false}
+ }finally{active=false;busy=false;allowed.clear();session=null;stage='done'}}
+ function disconnect(){closed=true;active=false;approved=false;allowed.clear();session=null;token=null;broker.disconnect()}
+ return Object.freeze({connect,confirm,run,disconnect});
+}
+g.PGAppendDurable=Object.freeze({create,PROJECT,FOLDER,sample});})(globalThis);
+
+</script>
+<script>
+/* TEST ONLY. Native storage acceptance; provider always simulated. */
+'use strict';
+(function(g){
+const assert=(v,m='Assertion failed')=>{if(!v)throw Error(m)};
+assert.equal=(a,b)=>assert(a===b,'Mismatch: '+a+' vs '+b);
+assert.deepEqual=(a,b)=>assert(PG.canonical(a)===PG.canonical(b),'Structured mismatch');
+async function rejected(f){let failed=false;try{await f()}catch(e){failed=true}assert(failed,'Expected rejection')}
+const markerBinding=slot=>({slot,folderId:'synthetic_folder',project:'TEST_ONLY_NATIVE_JOURNAL',key:'synthetic_only',bytes:64});
+const markerId='synthetic_marker_id';
+const markerSlot=async run=>PG.sha(new Blob(['M1.5l.38 marker:'+run]));
+async function run(runId,makeJournal,progress=()=>{}){
+ const {PROJECT,FOLDER,sample,create}=PGAppendDurable,b=sample(),key=await PG.sha(b),folderId='test_folder',id='generated_id',props={pg:'pg-journal-v1',kind:'payload',project:PROJECT,key};
+ const row={id,size:String(b.size),sha256Checksum:key,appProperties:props,trashed:false,ownedByMe:true,shared:false,mimeType:'application/octet-stream',parents:[folderId]};
+ const folder={id:folderId,name:FOLDER,mimeType:'application/vnd.google-apps.folder',trashed:false,ownedByMe:true,shared:false,appProperties:{purpose:PROJECT}};
+ const json=x=>new Response(JSON.stringify(x));
+function harness(mode='new',journal,remote={stored:['existing','wrongParent','duplicate','corruptExisting'].includes(mode)},fid=folderId,account='account1') {let t=null,calls=[],api;const broker={connect:async()=>{t='synthetic-token'},getToken:()=>t,disconnect:()=>{t=null}};const fetchImpl=async(raw,o)=>{const u=new URL(raw),m=o.method||'GET',p=u.pathname;calls.push({m,p});assert.equal(u.origin,'https://www.googleapis.com');assert.equal(o.headers.Authorization,'Bearer synthetic-token');assert.equal(o.redirect,'error');
+ if(p.endsWith('/about'))return json({user:{permissionId:account}});
+ if(p.endsWith('/'+fid)){if(fid!==folderId)return json({...folder,id:fid});if(mode==='folderShared')return json({...folder,shared:true});if(mode==='folderWrongTag')return json({...folder,appProperties:{}});if(mode==='folderMissing')return new Response('',{status:404});return json(folder)}
+ if(p==='/drive/v3/files'){assert(u.searchParams.get('q').includes(PROJECT));assert(u.searchParams.get('q').includes(key));assert(u.searchParams.get('fields').includes('parents'));if(mode==='tokenChange'){t='changed';return json({files:[]})}if(mode==='pagination')return json({files:[],nextPageToken:'next'});if(mode==='duplicate')return json({files:[row,{...row,id:'duplicate'}]});return json({files:remote.stored&&mode!=='invisibleList'?[mode==='wrongParent'?{...row,parents:['unrelated']}:row]:[]})}
+ if(p.endsWith('/generateIds'))return json({ids:mode==='badId'?[folderId]:mode==='multiId'?[id,'other']:[id]});
+ if(m==='POST'){assert.equal(p,'/upload/drive/v3/files');assert.deepEqual(JSON.parse(o.body),{id,name:'PokeGrading_payload_'+key+'.bin',mimeType:'application/octet-stream',appProperties:props,parents:[folderId]});if(mode==='initLost')throw Error('simulated lost initiation');if(mode==='initConflict')return new Response('',{status:409});return new Response(null,{headers:{Location:mode==='evilSession'?'https://evil.invalid/upload/drive/v3/files?upload_id=123':mode==='extraSessionParam'?'https://www.googleapis.com/upload/drive/v3/files?upload_id=123&extra=1':'https://www.googleapis.com/upload/drive/v3/files?upload_id=123'}})}
+ if(m==='PUT'){assert.equal(u.href,'https://www.googleapis.com/upload/drive/v3/files?upload_id=123');assert.equal(await PG.sha(o.body),key);assert.equal(o.body.size,b.size);if(mode==='putLostUncommitted')throw Error('lost');remote.stored=true;if(mode==='putLostCommitted')throw Error('lost after commit');if(mode==='put308')return new Response('',{status:308});return new Response('{}',{status:200})}
+ if(p.endsWith('/'+id)){if(!remote.stored)return new Response('',{status:404});if(u.searchParams.get('alt')==='media')return new Response(mode==='corruptExisting'||mode==='corruptCreated'?new Uint8Array(b.size):b);assert(u.searchParams.get('fields').includes('parents'));return json(mode==='createdWrongParent'?{...row,parents:['unrelated']}:row)}throw Error('unexpected '+m+' '+p)};
+ api=create({broker,fetchImpl,folderId:fid,journal});return {api,calls,journal,remote,get stored(){return remote.stored}}}
+
+ const checks=[];async function check(name,f){progress(name);try{await f();checks.push({name,pass:true})}catch(e){checks.push({name,pass:false,error:String(e.message||e)});throw e}}
+ const slot=async suffix=>PG.sha(new Blob(['M1.5l.38 test:'+runId+':'+suffix]));
+ const a=makeJournal(),c=makeJournal();let marker=null;
+ const open=async(h,account)=>{await h.api.connect();h.api.confirm(account,FOLDER)};
+ const mutations=h=>h.calls.filter(x=>x.m!=='GET').map(x=>x.m);
+ try{
+ await check('Fresh synthetic slot absent',async()=>assert.equal(await a.read(await slot('fresh')),null));
+ await check('Committed reservation visible through independent connection',async()=>{const s=await slot('readback'),v=await a.reserve(s,markerBinding(s));assert.equal(v.created,true);assert.deepEqual(await c.read(s),v.record)});
+ await check('Concurrent connections reserve exactly once',async()=>{const s=await slot('race'),v=await Promise.all([a.reserve(s,markerBinding(s)),c.reserve(s,markerBinding(s))]);assert.equal(v.filter(x=>x.created).length,1);assert.deepEqual(v[0].record,v[1].record)});
+ await check('Stale compare-and-set abort leaves winning record intact',async()=>{const s=await slot('cas'),v=(await a.reserve(s,markerBinding(s))).record,n=await a.advance(s,v,{phase:'id_reserved',objectId:markerId});await rejected(()=>c.advance(s,v,{phase:'id_reserved',objectId:'other'}));assert.deepEqual(await c.read(s),n)});
+ await check('Invalid transition abort leaves exact record intact',async()=>{const s=await slot('transition'),v=(await a.reserve(s,markerBinding(s))).record;await rejected(()=>c.advance(s,v,{phase:'media_intent',objectId:markerId}));assert.deepEqual(await a.read(s),v)});
+ await check('Replacement of reserved ID rejected',async()=>{const s=await slot('replace'),v=(await a.reserve(s,markerBinding(s))).record,n=await a.advance(s,v,{phase:'id_reserved',objectId:markerId});await rejected(()=>c.advance(s,n,{phase:'initiation_intent',objectId:'other'}));assert.deepEqual(await c.read(s),n)});
+ await check('Neighboring slot stays independent',async()=>{const s=await slot('neighbor'),v=(await a.reserve(s,markerBinding(s))).record;assert.equal(await c.read(await slot('missing')),null);assert.deepEqual(await c.read(s),v)});
+ await check('Competing native journals allow one simulated POST and PUT',async()=>{const account='synthetic-'+runId+'-race',remote={stored:false},x=harness('new',a,remote,folderId,account),y=harness('new',c,remote,folderId,account);await Promise.all([open(x,account),open(y,account)]);const v=await Promise.allSettled([x.api.run(),y.api.run()]);assert(v.some(z=>z.status==='fulfilled'));const m=[...mutations(x),...mutations(y)];assert.equal(m.filter(x=>x==='POST').length,1);assert.equal(m.filter(x=>x==='PUT').length,1);x.api.disconnect();y.api.disconnect()});
+ await check('Interrupted simulated PUT never uploads after independent reopen',async()=>{const account='synthetic-'+runId+'-lost',x=harness('putLostUncommitted',a,{stored:false},folderId,account);await open(x,account);await rejected(()=>x.api.run());x.api.disconnect();const y=harness('new',makeJournal(),x.remote,folderId,account);await open(y,account);await rejected(()=>y.api.run());assert.deepEqual(mutations(y),[]);assert(!y.calls.some(c=>c.p.endsWith('generateIds')));y.api.disconnect()});
+ await check('Committed object recovered by reserved ID with stale listing',async()=>{const account='synthetic-'+runId+'-recover',x=harness('putLostCommitted',a,{stored:false},folderId,account);await open(x,account);assert.equal((await x.api.run()).outcome,'created_verified');x.api.disconnect();const y=harness('invisibleList',makeJournal(),x.remote,folderId,account);await open(y,account);assert.equal((await y.api.run()).outcome,'reserved_id_verified_no_write');assert.deepEqual(mutations(y),[]);y.api.disconnect()});
+ await check('Persistent marker reaches media intent and is read back exactly',async()=>{const s=await markerSlot(runId),v=(await a.reserve(s,markerBinding(s))).record;assert.equal(v.phase,'reserved');let n=await a.advance(s,v,{phase:'id_reserved',objectId:markerId});n=await a.advance(s,n,{phase:'initiation_intent',objectId:markerId});n=await a.advance(s,n,{phase:'media_intent',objectId:markerId});assert.deepEqual(await c.read(s),n);marker={runId,slot:s,recordSha256:await PG.sha(new Blob([PG.canonical(n)])),revision:n.revision,phase:n.phase,objectId:n.objectId}});
+ return {status:'pass',checks,passed:checks.length,total:11,marker};
+ }catch(e){return {status:'fail',checks,passed:checks.filter(x=>x.pass).length,total:11,error:String(e.message||e),marker:null}}
+}
+async function verify(runId,makeJournal){const s=await markerSlot(runId),record=await makeJournal().read(s);assert(record&&record.phase==='media_intent'&&record.objectId===markerId&&record.revision===4&&PG.canonical(record.binding)===PG.canonical(markerBinding(s)),'Marker missing or changed');return {status:'pass',marker:{runId,slot:s,recordSha256:await PG.sha(new Blob([PG.canonical(record)])),revision:record.revision,phase:record.phase,objectId:record.objectId}}}
+g.PGJournalNativeTest=Object.freeze({run,verify});})(globalThis);
+
+</script>
+<script>
+'use strict';(()=>{const $=x=>document.getElementById(x),ready=!!(isSecureContext&&globalThis.indexedDB&&crypto?.subtle&&crypto?.randomUUID),env={secureContext:isSecureContext,indexedDB:!!globalThis.indexedDB,nativeWebCrypto:!!crypto?.subtle,origin:location.origin,path:location.pathname,userAgent:navigator.userAgent};let busy=false;const id=()=>location.hash.slice(1),valid=x=>/^[a-f0-9-]{36}$/i.test(x);function sync(){ $('run').disabled=busy||!ready;$('verify').disabled=busy||!ready||!valid(id());}const make=()=>PGAppendJournal.create(indexedDB);const say=x=>$('status').textContent=x;async function action(phase,fn){if(busy||!ready)return;busy=true;sync();$('copy').disabled=true;$('receipt').value='';let r;try{r=await fn()}catch(e){r={status:'fail',error:String(e.message||e)}}finally{busy=false;sync()}$('receipt').value=JSON.stringify({format:'pokegrading.native-append-journal.test-only.v1',milestone:'M1.5l.38-prep',phase,checkedAt:new Date().toISOString(),environment:env,provider:'simulated only',liveDriveRequests:0,authority:false,...r},null,2);$('copy').disabled=false;say(r.status==='pass'?'PASS. Copy receipt.':'STOP: '+(r.error||'Check failed'));} $('run').onclick=()=>action('native transaction suite',async()=>{const runId=crypto.randomUUID();history.replaceState(null,'','#'+runId);return PGJournalNativeTest.run(runId,make,say)});$('verify').onclick=()=>action('marker readback',()=>PGJournalNativeTest.verify(id(),make));$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('receipt').value)}catch{$('receipt').focus();$('receipt').select()}};sync();say(ready?'Ready. No Drive connection.':'BLOCKED: secure context, IndexedDB and Web Crypto required.');})();
+</script>
+</body></html>
