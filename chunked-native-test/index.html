@@ -1,0 +1,116 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'"><title>Chunked native acceptance TEST ONLY</title><style>body{max-width:680px;margin:24px auto;padding:0 16px;font:16px system-ui}button,textarea{width:100%;padding:10px;box-sizing:border-box;margin:8px 0}textarea{height:240px}</style><h1>M1.5l.51-prep — Offline native chunked acceptance</h1><p>TEST ONLY. No Google login or live requests. Separate synthetic IndexedDB database; no card files. Run once and copy the receipt.</p><button id="run" disabled>Run native chunked checks</button><p id="status" role="status"></p><textarea id="receipt" readonly></textarea><button id="copy">Copy receipt</button>
+<script>
+/* M1.5l.49 research: pure, offline protocol checks. No network, storage or auth. */
+'use strict';
+(function(g){
+ const BASE='https://www.googleapis.com/upload/drive/v3/files',UNIT=256*1024,MAX=256*1024*1024,CHUNK=4*1024*1024;
+ const ok=(x,code)=>{if(!x)throw Object.assign(new Error(code),{code})};
+ function session(raw){
+  ok(typeof raw==='string'&&raw.length>0,'location_missing_or_hidden');
+  ok(raw.length<=8192&&raw.startsWith(BASE+'?')&&!/[\x00-\x20\x7f#\\]/.test(raw),'session_url_rejected');
+  let u;try{u=new URL(raw)}catch{throw Object.assign(Error('session_url_rejected'),{code:'session_url_rejected'})}
+  const q=u.searchParams,keys=[...q.keys()];
+  ok(u.origin==='https://www.googleapis.com'&&u.pathname==='/upload/drive/v3/files'&&!u.username&&!u.password&&!u.hash,'session_url_rejected');
+  ok((keys.length===1||keys.length===2)&&q.getAll('upload_id').length===1&&keys.every(k=>k==='upload_id'||k==='uploadType')&&(!q.has('uploadType')||q.getAll('uploadType').length===1&&q.get('uploadType')==='resumable'),'session_query_rejected');
+  ok(/^[A-Za-z0-9._~-]{1,4096}$/.test(q.get('upload_id')),'session_id_rejected');
+  return u.href; // preserve exact query, never reconstruct or expose in receipts
+ }
+ function classifyInitiation(response){
+  if(!response)return {status:'hold',code:'transport_unavailable',http:null};
+  if(response.status!==200)return {status:'hold',code:'initiation_http',http:response.status};
+  try{session(response.headers.get('Location'));return {status:'accepted',code:'validated_location',http:200}}
+  catch(e){return {status:'hold',code:e.code||'session_url_rejected',http:200}}
+ }
+ function plan(total,offset=0,chunk=CHUNK){
+  ok(Number.isSafeInteger(total)&&total>0&&total<=MAX,'invalid_total');
+  ok(Number.isSafeInteger(offset)&&offset>=0&&offset<total,'invalid_offset');
+  ok(Number.isSafeInteger(chunk)&&chunk>=UNIT&&chunk<=16*1024*1024&&chunk%UNIT===0,'invalid_chunk');
+  const end=Math.min(total,offset+chunk);return {start:offset,endExclusive:end,bytes:end-offset,contentRange:`bytes ${offset}-${end-1}/${total}`,final:end===total};
+ }
+ function acknowledge({status,range,total,start,endExclusive}){
+  ok(Number.isSafeInteger(total)&&total>0&&total<=MAX&&Number.isSafeInteger(start)&&Number.isSafeInteger(endExclusive)&&start>=0&&start<endExclusive&&endExclusive<=total,'invalid_window');
+  if(status===200||status===201){ok(endExclusive===total,'premature_completion');return {status:'verify',next:total};}
+  if(status!==308)return {status:'hold',reason:'unexpected_http'};
+  // A missing Range could mean no bytes accepted OR a CORS-hidden header. Stop rather than assume zero.
+  if(typeof range!=='string'||!range)return {status:'hold',reason:'range_missing_or_hidden'};
+  const m=/^bytes=0-(0|[1-9]\d*)$/.exec(range);if(!m)return {status:'hold',reason:'invalid_range'};
+  const next=Number(m[1])+1;
+  if(!Number.isSafeInteger(next)||next<=start||next>endExclusive||next>=total)return {status:'hold',reason:'range_outside_window'};
+  // Bounded research: only acknowledge a full planned chunk. Partial acceptance requires a separately reviewed recovery path.
+  if(next!==endExclusive)return {status:'hold',reason:'partial_acknowledgement'};
+  return {status:'continue',next};
+ }
+ g.PGResumableProtocol=Object.freeze({session,classifyInitiation,plan,acknowledge,UNIT,MAX,CHUNK});
+})(globalThis);
+
+</script>
+<script>
+/* M1.5l.50 synthetic-only chunk journal, separate from all live databases. */
+'use strict';
+(function(g){
+const DB='pokegrading-test-only-chunked-l50-v1',STORE='reservations',P=PGResumableProtocol;
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),ok=(v,m)=>{if(!v)throw Error(m)};
+const id=x=>typeof x==='string'&&/^synthetic-[a-z0-9-]{1,90}$/.test(x);
+function binding(b){ok(b&&id(b.slot)&&id(b.objectId)&&id(b.folderId)&&new Set([b.slot,b.objectId,b.folderId]).size===3&&Object.keys(b).length===6&&/^[a-f0-9]{64}$/.test(b.sha256)&&Number.isSafeInteger(b.total)&&b.total>0&&b.total<=P.MAX&&b.chunk===P.CHUNK,'invalid_binding');return b}
+function validate(r){binding(r?.binding);ok(Object.keys(r).length===5&&Number.isSafeInteger(r.revision)&&r.revision>=1&&['initiation_intent','chunk_intent','chunk_ack','final_ack','verified'].includes(r.phase)&&Number.isSafeInteger(r.offset)&&r.offset>=0&&r.offset<=r.binding.total&&Number.isSafeInteger(r.end)&&r.end>=r.offset&&r.end<=r.binding.total,'invalid_record');const b=r.binding; if(r.phase==='initiation_intent')ok(r.revision===1&&r.offset===0&&r.end===0,'invalid_initial');if(r.phase==='chunk_intent')ok(r.offset%b.chunk===0&&r.offset<b.total&&r.end===Math.min(r.offset+b.chunk,b.total)&&r.revision===2+2*(r.offset/b.chunk),'invalid_intent');if(r.phase==='chunk_ack')ok(r.offset===r.end&&r.offset>0&&r.offset<b.total&&r.offset%b.chunk===0&&r.revision===1+2*(r.offset/b.chunk),'invalid_ack');if(r.phase==='final_ack'||r.phase==='verified')ok(r.offset===b.total&&r.end===b.total&&r.revision===1+2*Math.ceil(b.total/b.chunk)+(r.phase==='verified'?1:0),'invalid_final');return r}
+function initial(b){return validate({binding:structuredClone(binding(b)),revision:1,phase:'initiation_intent',offset:0,end:0})}
+function next(old,phase){validate(old);const b=old.binding;let r={...old,revision:old.revision+1,phase};if(phase==='chunk_intent'){ok(['initiation_intent','chunk_ack'].includes(old.phase),'invalid_transition');r.end=P.plan(b.total,old.offset,b.chunk).endExclusive}else if(phase==='chunk_ack'||phase==='final_ack'){ok(old.phase==='chunk_intent'&&(phase==='final_ack')===(old.end===b.total),'invalid_transition');r.offset=old.end}else if(phase==='verified'){ok(old.phase==='final_ack','invalid_transition')}else throw Error('invalid_transition');return validate(r)}
+function create(indexedDB){ok(indexedDB&&typeof indexedDB.open==='function','native_required');let pending;
+function open(){return pending??=new Promise((resolve,reject)=>{const r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE);r.onsuccess=()=>{const d=r.result;d.onversionchange=()=>d.close();resolve(d)};r.onerror=()=>reject(r.error);r.onblocked=()=>reject(Error('open_blocked'))})}
+async function tx(slot,fn){const db=await open();return new Promise((resolve,reject)=>{let value,problem;const t=db.transaction(STORE,fn?'readwrite':'readonly',...(fn?[{durability:'strict'}]:[]));if(fn&&t.durability!=='strict'){t.abort();reject(Error('strict_required'));return}const s=t.objectStore(STORE),get=s.get(slot);t.oncomplete=()=>resolve(value);t.onabort=()=>reject(problem||t.error||Error('transaction_aborted'));t.onerror=()=>{};get.onsuccess=()=>{try{const old=get.result===undefined?null:validate(get.result);ok(!old||old.binding.slot===slot,'slot_mismatch');if(!fn){value=old;return}const out=fn(old);value=out.value;if(out.write)s.put(out.write,slot)}catch(e){problem=e;t.abort()}}})}
+return Object.freeze({read:slot=>tx(slot),reserve:b=>tx(b.slot,old=>old?{value:{created:false,record:old}}:(()=>{const r=initial(b);return {value:{created:true,record:r},write:r}})()),advance:(slot,expected,phase)=>tx(slot,old=>{ok(old&&eq(old,expected),'cas_conflict');const r=next(old,phase);return {value:r,write:r}})})}
+g.PGChunkJournal=Object.freeze({DB,initial,next,validate,create});})(globalThis);
+
+</script>
+<script>
+/* Offline research only. Synthetic bytes and identifiers, injected simulator; no OAuth or fetch. */
+'use strict';
+(function(g){
+const P=PGResumableProtocol,J=PGChunkJournal,BASE='https://www.googleapis.com/upload/drive/v3/files',API='https://www.googleapis.com/drive/v3/files/';
+const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b),ok=(v,m)=>{if(!v)throw Error(m)},hex=b=>Array.from(new Uint8Array(b),x=>x.toString(16).padStart(2,'0')).join('');
+const digest=async b=>hex(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()));
+const sizes=[P.CHUNK*2+37,13562060,70598820];
+function fixture(total){ok(sizes.includes(total),'unsupported_synthetic_size');const a=new Uint8Array(total);for(let i=0;i<total;i++)a[i]=(i^(i>>>8)^(i>>>16)^(i>>>24))&255;return new Blob([a],{type:'application/octet-stream'})}
+async function create({runId,total,journal,simulate,timeoutMs=10000,bodyTimeoutMs=timeoutMs,journalTimeoutMs=timeoutMs}){ok(typeof runId==='string'&&/^[a-z0-9-]{1,60}$/.test(runId)&&typeof simulate==='function'&&journal&&['read','reserve','advance'].every(k=>typeof journal[k]==='function')&&Number.isSafeInteger(timeoutMs)&&timeoutMs>=10&&timeoutMs<=60000&&[bodyTimeoutMs,journalTimeoutMs].every(x=>Number.isSafeInteger(x)&&x>=10&&x<=60000),'invalid_test_dependencies');const blob=fixture(total),key=await digest(blob),b={slot:'synthetic-slot-'+runId,objectId:'synthetic-object-'+runId,folderId:'synthetic-folder-'+runId,sha256:key,total,chunk:P.CHUNK};let spent=false;const trace=[];let writes=0,record=null,reason='not_started';
+const summary=(status,outcome)=>({format:'pokegrading.chunked.research.v1',status,outcome,reason,bytes:total,sha256:key,trace:structuredClone(trace),journalWrites:writes,authority:false,provider:'simulated only'});
+async function request(step,url,init={}){const method=init.method||'GET',entry={step,method,http:null};trace.push(entry);const ac=new AbortController();let timer;try{const req=new Request(url,{...init,signal:ac.signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});const r=await Promise.race([Promise.resolve().then(()=>simulate(req)),new Promise((_,reject)=>{timer=setTimeout(()=>{ac.abort();reject(Error('timeout'))},timeoutMs)})]);ok(r instanceof Response,'invalid_response');entry.http=r.status;return r}catch{reason='transport_unavailable_or_timeout';throw Error(reason)}finally{clearTimeout(timer)}}
+// A deadline abandons the operation, not its potential remote or local commit.
+async function bounded(fn,ms,label,onTimeout=()=>{}){let timer;try{return await Promise.race([Promise.resolve().then(fn),new Promise((_,reject)=>{timer=setTimeout(()=>{reason=label;try{onTimeout()}catch{}reject(Error(label))},ms)})])}finally{clearTimeout(timer)}}
+const jr=(fn)=>bounded(fn,journalTimeoutMs,'journal_timeout');
+async function readBytes(r,limit){ok(r.body,'missing_body');const rd=r.body.getReader(),parts=[];let n=0,expired=false;try{return await bounded(async()=>{for(;;){const {done,value}=await rd.read();ok(!expired,'body_timeout');if(done)break;n+=value.byteLength;ok(n<=limit,'readback_overflow');parts.push(value)}return new Blob(parts)},bodyTimeoutMs,'body_timeout',()=>{expired=true;void rd.cancel().catch(()=>{})})}catch(e){void rd.cancel().catch(()=>{});throw e}finally{try{rd.releaseLock()}catch{}}}
+async function persist(phase){const expected=J.next(record,phase);record=await jr(()=>journal.advance(b.slot,record,phase));writes++;ok(eq(record,expected)&&eq(await jr(()=>journal.read(b.slot)),expected),'journal_readback_failed')}
+async function verify(){const m=await request('metadata',API+b.objectId+'?fields=id,size,sha256Checksum,parents,trashed,shared,mimeType');if(m.status===404)return false;ok(m.status===200,'metadata_http');const v=JSON.parse(await (await readBytes(m,16384)).text());ok(eq(v,{id:b.objectId,size:String(total),sha256Checksum:key,parents:[b.folderId],trashed:false,shared:false,mimeType:'application/octet-stream'}),'metadata_mismatch');const r=await request('bytes',API+b.objectId+'?alt=media');ok(r.status===200&&r.body,'media_http');const readback=await readBytes(r,total);ok(readback.size===total&&await digest(readback)===key,'readback_mismatch');return true}
+async function run(mode='upload'){ok(!spent&&['upload','verify'].includes(mode),'one_run_only');spent=true;try{reason='preflight';record=await jr(()=>journal.read(b.slot));if(record){J.validate(record);ok(eq(record.binding,b),'binding_mismatch')}
+if(await verify()){reason='exact_readback';return summary('pass','existing_verified_no_write')}
+if(record||mode==='verify'){reason='reservation_or_verify_only';return summary('hold','no_retry')}
+reason='reserve';const v=await jr(()=>journal.reserve(b));ok(v.created===true,'concurrent_reservation');record=v.record;writes++;ok(eq(record,J.initial(b))&&eq(await jr(()=>journal.read(b.slot)),record),'reservation_readback_failed');
+reason='initiation';const metadata={id:b.objectId,name:'synthetic-only-'+key+'.bin',mimeType:'application/octet-stream',parents:[b.folderId]};const init=await request('initiation',BASE+'?uploadType=resumable',{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':'application/octet-stream','X-Upload-Content-Length':String(total)},body:JSON.stringify(metadata)});const c=P.classifyInitiation(init);reason=c.code;if(c.status!=='accepted')return summary('hold','no_retry');const session=P.session(init.headers.get('Location'));
+while(record.offset<total){const w=P.plan(total,record.offset,b.chunk);reason='chunk_intent';await persist('chunk_intent');const payload=blob.slice(w.start,w.endExclusive,'application/octet-stream');reason='chunk_response';const r=await request('chunk',session,{method:'PUT',headers:{'Content-Type':'application/octet-stream','Content-Range':w.contentRange},body:payload});const a=P.acknowledge({status:r.status,range:r.headers.get('Range'),total,start:w.start,endExclusive:w.endExclusive});if(a.status==='hold'){reason=a.reason;return summary('hold','no_retry')}reason='chunk_ack';await persist(a.status==='continue'?'chunk_ack':'final_ack')}
+reason='final_readback';ok(await verify(),'final_missing');await persist('verified');reason='exact_readback';return summary('pass','created_verified');
+}catch(e){return summary('hold','no_retry')}}
+return Object.freeze({run,binding:structuredClone(b),fixture:blob})}
+g.PGChunkedResearch=Object.freeze({create,sizes:Object.freeze(sizes),digest});})(globalThis);
+
+</script>
+<script>
+/* Offline native harness. No live transport. */
+'use strict';
+(function(g){const P=PGResumableProtocol,J=PGChunkJournal,C=PGChunkedResearch;const assert=v=>{if(!v)throw Error('Assertion failed')};assert.equal=(a,b)=>assert(a===b);assert.deepEqual=(a,b)=>assert(JSON.stringify(a)===JSON.stringify(b));
+function provider(binding,blob,journal,mode='ok',remote={offset:0,parts:[],stored:null}){const b=binding,calls=[],session='https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&upload_id=synthetic_session';let put=0;const simulate=async req=>{assert(req instanceof Request);assert.equal(req.redirect,'error');assert.equal(req.credentials,'omit');assert(!req.headers.has('Authorization'));const u=new URL(req.url),method=req.method;calls.push({method,path:u.pathname});assert.equal(u.origin,'https://www.googleapis.com');if(method==='GET'){assert.equal(u.pathname,'/drive/v3/files/'+b.objectId);if(!remote.stored)return new Response(null,{status:404});if(u.searchParams.get('alt')==='media'){if(mode==='corrupt')return new Response(new Blob([new Uint8Array(b.total)]));if(mode==='oversize')return new Response(new Blob([remote.stored,new Uint8Array(1)]));if(mode==='short')return new Response(remote.stored.slice(0,-1));return new Response(remote.stored)}const row={id:b.objectId,size:String(b.total),sha256Checksum:b.sha256,parents:[b.folderId],trashed:false,shared:false,mimeType:'application/octet-stream'};if(mode==='wrongParent')row.parents=['unrelated'];if(mode==='shared')row.shared=true;return Response.json(row)}if(method==='POST'){assert.equal(u.pathname,'/upload/drive/v3/files');assert.equal(u.search,'?uploadType=resumable');assert.deepEqual(await req.json(),{id:b.objectId,name:'synthetic-only-'+b.sha256+'.bin',mimeType:'application/octet-stream',parents:[b.folderId]});assert.equal(req.headers.get('X-Upload-Content-Length'),String(b.total));assert.equal((await journal.read(b.slot)).phase,'initiation_intent');if(mode==='initLost')throw Error('lost');if(mode==='timeout')return new Promise(()=>{});if(mode==='init403')return new Response(null,{status:403});return new Response(null,{headers:mode==='missingLocation'?{}:{Location:mode==='foreign'?'https://evil.invalid/upload/drive/v3/files?upload_id=a':session}})}assert.equal(method,'PUT');assert.equal(req.url,session);put++;const w=P.plan(b.total,remote.offset,b.chunk),r=await journal.read(b.slot);assert.equal(r.phase,'chunk_intent');assert.equal(r.offset,w.start);assert.equal(r.end,w.endExclusive);assert.equal(req.headers.get('Content-Range'),w.contentRange);const body=await req.arrayBuffer();assert.equal(body.byteLength,w.bytes);assert.equal(await C.digest(new Blob([body])),await C.digest(blob.slice(w.start,w.endExclusive)));if(mode==='putLost'&&put===2)throw Error('lost');if(mode==='http429'&&put===2)return new Response(null,{status:429});if(mode==='premature'&&put===1)return new Response(null,{status:200});remote.parts.push(body);remote.offset=w.endExclusive;if(w.final){remote.stored=new Blob(remote.parts);if(mode==='finalLost')throw Error('lost committed');if(mode==='final308')return new Response(null,{status:308,headers:{Range:`bytes=0-${remote.offset-1}`}});return new Response(null,{status:201})}if(mode==='partial'&&put===1)return new Response(null,{status:308,headers:{Range:`bytes=0-${remote.offset-2}`}});if(mode==='missingRange'&&put===1)return new Response(null,{status:308});if(mode==='regress'&&put===2)return new Response(null,{status:308,headers:{Range:`bytes=0-${w.start-1}`}});if(mode==='overflow'&&put===1)return new Response(null,{status:308,headers:{Range:`bytes=0-${remote.offset}`}});return new Response(null,{status:308,headers:{Range:`bytes=0-${remote.offset-1}`}})};return {simulate,calls,remote}}
+
+async function run(makeJournal,runId,progress=()=>{}){const checks=[];const small=C.sizes[0];async function test(name,fn){progress(name);try{await fn();checks.push({name,pass:true})}catch(e){checks.push({name,pass:false,error:String(e.message)});throw e}}
+async function h(suffix,mode='ok',remote,journal=makeJournal(),total=small){let tr;const app=await C.create({runId:runId+'-'+suffix,total,journal,simulate:r=>tr.simulate(r)});tr=provider(app.binding,app.fixture,journal,mode,remote);return {app,tr,journal}}
+const methods=x=>x.tr.calls.filter(c=>c.method!=='GET').map(c=>c.method);
+try{
+await test('Native exact multi-chunk transfer and final journal',async()=>{const a=await h('normal');const r=await a.app.run();assert.equal(r.status,'pass');assert.deepEqual(methods(a),['POST','PUT','PUT','PUT']);const rec=await makeJournal().read(a.app.binding.slot);assert.equal(rec.phase,'verified');assert.equal(rec.offset,small)});
+await test('Concurrent native reservations permit only one POST',async()=>{const remote={offset:0,parts:[],stored:null};const a=await h('race','ok',remote),b=await h('race','ok',remote);const rs=await Promise.all([a.app.run(),b.app.run()]);assert(rs.some(r=>r.status==='pass'));const m=[...methods(a),...methods(b)];assert.equal(m.filter(x=>x==='POST').length,1);assert.equal(m.filter(x=>x==='PUT').length,3)});
+await test('Partial acknowledgement stops and independent reopen is read only',async()=>{const a=await h('partial','partial');assert.equal((await a.app.run()).status,'hold');const old=await makeJournal().read(a.app.binding.slot);assert.equal(old.phase,'chunk_intent');const b=await h('partial','ok',a.tr.remote);assert.equal((await b.app.run()).status,'hold');assert.deepEqual(methods(b),[]);assert.deepEqual(await makeJournal().read(a.app.binding.slot),old)});
+await test('Lost final response verifies committed bytes without another write',async()=>{const a=await h('lost','finalLost');assert.equal((await a.app.run()).status,'hold');const b=await h('lost','ok',a.tr.remote);const r=await b.app.run('verify');assert.equal(r.outcome,'existing_verified_no_write');assert.equal(r.journalWrites,0);assert.deepEqual(methods(b),[])});
+await test('Native verify-only missing object creates no reservation',async()=>{const a=await h('verify');assert.equal((await a.app.run('verify')).status,'hold');assert.equal(await makeJournal().read(a.app.binding.slot),null);assert.deepEqual(methods(a),[])});
+return {status:'pass',checks,passed:checks.length,total:5};}catch(e){return {status:'fail',checks,passed:checks.filter(c=>c.pass).length,total:5,error:String(e.message)}}}
+g.PGChunkNativeTest=Object.freeze({run});})(globalThis);
+
+</script>
+<script>
+'use strict';(()=>{const b=document.getElementById('run'),o=document.getElementById('receipt'),s=document.getElementById('status');const ready=!!(isSecureContext&&globalThis.indexedDB&&crypto?.subtle&&crypto?.randomUUID);b.disabled=!ready;b.onclick=async()=>{b.disabled=true;try{const result=await PGChunkNativeTest.run(()=>PGChunkJournal.create(indexedDB),crypto.randomUUID(),x=>s.textContent=x);o.value=JSON.stringify({format:'pokegrading.chunked-native.test-only.v1',milestone:'M1.5l.51-prep',checkedAt:new Date().toISOString(),environment:{secureContext:isSecureContext,indexedDB:!!globalThis.indexedDB,nativeWebCrypto:!!crypto?.subtle,origin:location.origin,path:location.pathname,userAgent:navigator.userAgent},provider:'simulated only',liveDriveRequests:0,authority:false,...result},null,2);s.textContent=result.status}catch(e){s.textContent='STOP: '+String(e.message)}finally{b.disabled=false}};document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(o.value)}catch{o.select()}};if(!ready)s.textContent='Secure context, IndexedDB and Web Crypto required';})();
+</script></html>
